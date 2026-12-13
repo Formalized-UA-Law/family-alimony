@@ -55,6 +55,14 @@ SHARE_WORDS = {
 SHARE_STEMS = ("чверт", "третин", "половин")
 CAP_WORDS = {"десяти": 10, "десять": 10}
 WAGE_STEM = "заробіт"
+# A sum written as a percentage of the subsistence minimum, and what it is.
+PERCENT_PHRASE = "50 відсотків прожиткового мінімуму"
+PERCENT_ROLES = {
+    "мінімальний гарантований розмір аліментів": "floor",
+    "судового наказу про стягнення аліментів": "fixedOrder",
+    "тимчасова державна допомога": "stateAid",
+    "сукупний розмір аліментів": "relativesFloor",
+}
 
 
 class ParseError(ValueError):
@@ -174,6 +182,17 @@ def subsistence_cap(tokens: list[str]) -> dict | None:
     return None
 
 
+def percent_of_minimum(soft: str) -> dict | None:
+    if "відсотків прожиткового" not in soft:
+        return None
+    if soft.count(PERCENT_PHRASE) != 1:
+        raise ParseError("percentage of the subsistence minimum is not the known phrase")
+    roles = [role for marker, role in PERCENT_ROLES.items() if marker in soft]
+    if len(roles) != 1:
+        raise ParseError(f"percentage of the subsistence minimum has roles {roles}")
+    return {"role": roles[0], "percent": 50, "phrase": PERCENT_PHRASE}
+
+
 def shares_in(tokens: list[str]) -> tuple[list[dict], dict | None]:
     found = []
     for index, token in enumerate(tokens):
@@ -216,6 +235,7 @@ def parse_line(tokens: list[str], article: dict, line_no: int) -> tuple[list[dic
 def walk(lines: list[str]) -> dict:
     shares: list[dict] = []
     caps: list[dict] = []
+    percents: list[dict] = []
     article: dict | None = None
     seen: dict[tuple[int, ...], int] = defaultdict(int)
     headings = 0
@@ -262,6 +282,16 @@ def walk(lines: list[str]) -> dict:
             raise ParseError(f"line {line_no} article {article['article']}: {exc}") from exc
         shares.extend(line_shares)
         caps.extend(line_caps)
+        try:
+            percent = percent_of_minimum(soft)
+        except ParseError as exc:
+            raise ParseError(f"line {line_no} article {article['article']}: {exc}") from exc
+        if percent is not None:
+            record = base_record(article, line_no, 0)
+            del record["pos"]
+            record.update(percent)
+            record["unit"] = "percentOfSubsistenceMinimum"
+            percents.append(record)
     if headings != EXPECTED_ARTICLES:
         raise ParseError(f"heading count {headings} != {EXPECTED_ARTICLES}")
     grouped: dict[tuple[int, int, str], list[dict]] = defaultdict(list)
@@ -271,7 +301,7 @@ def walk(lines: list[str]) -> dict:
         group.sort(key=lambda item: (item["line"], item["pos"]))
         for index, record in enumerate(group, 1):
             record["index"] = index
-    return {"shares": shares, "caps": caps, "headings": headings}
+    return {"shares": shares, "caps": caps, "percents": percents, "headings": headings}
 
 
 def git_head(path: Path) -> str:
@@ -394,6 +424,107 @@ def check_corpus(data: dict) -> None:
             raise ParseError(f"line {line_no} is not an earnings share")
 
 
+EXPECTED_PERCENTS = [
+    ("181", 8, 3008, "stateAid", 50),
+    ("182", 2, 3068, "floor", 50),
+    ("184", 3, 3122, "fixedOrder", 50),
+    ("272", 2, 4726, "relativesFloor", 50),
+]
+
+
+def check_percents(percents: list[dict]) -> None:
+    found = [(r["article"], r["part"], r["line"], r["role"], r["percent"]) for r in percents]
+    if found != EXPECTED_PERCENTS:
+        raise ParseError(f"percentages of the subsistence minimum {found}")
+
+
+def whole(value: int, by: int) -> int:
+    if value % by:
+        raise ParseError(f"{value} is not a multiple of {by}")
+    return value // by
+
+
+def times(factor: int, term: str) -> str:
+    return term if factor == 1 else f"{factor} * {term}"
+
+
+def emit_amounts(data: dict) -> list[str]:
+    cap = data["subsistenceCaps"][0]
+    role = {record["role"]: record for record in data["subsistencePercents"]}
+    floor, fixed = role["floor"], role["fixedOrder"]
+    p, k = floor["percent"], cap["count"]
+    return [
+        f"/-- Line {cap['line']}: the order is capped at so many subsistence minimums per child. -/",
+        f"def capMinimums : Nat := {k}",
+        "",
+        f"/-- Line {floor['line']}: the guaranteed minimum per child, in percent of the subsistence minimum. -/",
+        f"def floorPercent : Nat := {p}",
+        "",
+        f"/-- Line {fixed['line']}: the order in a fixed sum, in percent of the subsistence minimum. -/",
+        f"def fixedOrderPercent : Nat := {fixed['percent']}",
+        "",
+        "theorem fixed_order_is_the_floor : fixedOrderPercent = floorPercent := rfl",
+        "",
+        "/-- For every number of children and every subsistence minimum the floor is not above the cap. -/",
+        "theorem floor_is_not_above_cap (n M : Nat) :",
+        "    floorTimes100 floorPercent n M ≤ capTimes100 capMinimums n M := by",
+        f"  show {p} * (n * M) ≤ 100 * {k} * (n * M)",
+        "  omega",
+        "",
+        "/-- One child: the floor is above a quarter of earnings exactly below this many minimums. -/",
+        "theorem floor_above_order_one (E M : Nat) :",
+        f"    FloorAboveOrder floorPercent 1 E M ↔ E < {times(whole(p * 4, 100), 'M')} := by",
+        f"  show 100 * (1 * E) < {p} * (1 * M) * 4 ↔ _",
+        "  omega",
+        "",
+        "theorem floor_above_order_two (E M : Nat) :",
+        f"    FloorAboveOrder floorPercent 2 E M ↔ E < {times(whole(p * 6, 100), 'M')} := by",
+        f"  show 100 * (1 * E) < {p} * (2 * M) * 3 ↔ _",
+        "  omega",
+        "",
+        "/-- From three children on the share stays one half while the floor grows with every child. -/",
+        "theorem floor_above_order_from_three (n E M : Nat) (h : 3 ≤ n) :",
+        f"    FloorAboveOrder floorPercent n E M ↔ E < {times(whole(p * 2, 100), '(n * M)')} := by",
+        "  unfold FloorAboveOrder",
+        "  rw [orderShare_from_three n h]",
+        f"  show 100 * (1 * E) < {p} * (n * M) * 2 ↔ _",
+        "  omega",
+        "",
+        "/-- For every earnings and every positive subsistence minimum: with more children",
+        "than the earnings have units, the floor is above the half the order may take. -/",
+        "theorem floor_passes_the_order_share (n E M : Nat) (h : 3 ≤ n) (hM : 0 < M) (hE : E < n) :",
+        "    FloorAboveOrder floorPercent n E M :=",
+        "  (floor_above_order_from_three n E M h).mpr",
+        "    (Nat.lt_of_lt_of_le hE (Nat.le_mul_of_pos_right n hM))",
+        "",
+        "/-- With twice as many, the floor is above the whole earnings. -/",
+        "theorem floor_passes_all_earnings (n E M : Nat) (hM : 0 < M) (hE : 2 * E < n) :",
+        "    100 * E < floorTimes100 floorPercent n M := by",
+        "  have := Nat.le_mul_of_pos_right n hM",
+        f"  show 100 * E < {p} * (n * M)",
+        "  omega",
+        "",
+        "/-- Where the cap, not the share, sets the order. -/",
+        "theorem cap_below_order_one (E M : Nat) :",
+        f"    CapBelowOrder capMinimums 1 E M ↔ {k * 4} * M < E := by",
+        f"  show {k} * (1 * M) * 4 < 1 * E ↔ _",
+        "  omega",
+        "",
+        "theorem cap_below_order_two (E M : Nat) :",
+        f"    CapBelowOrder capMinimums 2 E M ↔ {k * 6} * M < E := by",
+        f"  show {k} * (2 * M) * 3 < 1 * E ↔ _",
+        "  omega",
+        "",
+        "theorem cap_below_order_from_three (n E M : Nat) (h : 3 ≤ n) :",
+        f"    CapBelowOrder capMinimums n E M ↔ {k * 2} * (n * M) < E := by",
+        "  unfold CapBelowOrder",
+        "  rw [orderShare_from_three n h]",
+        f"  show {k} * (n * M) * 2 < 1 * E ↔ _",
+        "  omega",
+        "",
+    ]
+
+
 def self_test() -> None:
     schedule = soften(
         "5\\. на одну дитину - однієї чверті, на двох дітей - однієї третини, "
@@ -501,6 +632,7 @@ def emit_lean(data: dict) -> str:
         f"theorem order_share_count : orderShares.length = {counts['order']} := rfl",
         f"theorem withholding_count : withholdingShares.length = {counts['withholding']} := rfl",
         "",
+        *emit_amounts(data),
         "end FamilyAlimony.Generated",
         "",
     ]
@@ -524,7 +656,9 @@ def build(corpus: Path, skeleton: Path) -> dict:
     parsed = walk(text_path.read_text(encoding="utf-8").splitlines())
     shares = [export_share(record) for record in parsed["shares"]]
     caps = [export_cap(record) for record in parsed["caps"]]
-    check_against_skeleton(shares + caps, skeleton_groups(skeleton))
+    percents = parsed["percents"]
+    check_percents(percents)
+    check_against_skeleton(shares + caps + percents, skeleton_groups(skeleton))
     for record in caps:
         record["num"] = record["count"]
         record["den"] = 1
@@ -538,6 +672,7 @@ def build(corpus: Path, skeleton: Path) -> dict:
         "articleCount": parsed["headings"],
         "shares": shares,
         "subsistenceCaps": caps,
+        "subsistencePercents": percents,
     }
     data["counts"] = counts_of(shares, caps)
     check_corpus(data)
@@ -573,6 +708,8 @@ def main() -> None:
             f"L{record['line']} art {record['article']} p{record['part']} "
             f"cap {record['count']} {record['phrase']}"
         )
+    for record in data["subsistencePercents"]:
+        print(f"L{record['line']} art {record['article']} p{record['part']} {record['role']} {record['percent']}%")
 
 
 if __name__ == "__main__":

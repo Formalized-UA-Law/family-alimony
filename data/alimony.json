@@ -98,6 +98,68 @@
       "phrase": "не більше десяти прожиткових мінімумів"
     }
   ],
+  "subsistencePercents": [
+    {
+      "article": "181",
+      "key": [
+        181
+      ],
+      "code": 1810000,
+      "headingOrdinal": 1,
+      "part": 8,
+      "line": 3008,
+      "excluded": false,
+      "role": "stateAid",
+      "percent": 50,
+      "phrase": "50 відсотків прожиткового мінімуму",
+      "unit": "percentOfSubsistenceMinimum"
+    },
+    {
+      "article": "182",
+      "key": [
+        182
+      ],
+      "code": 1820000,
+      "headingOrdinal": 1,
+      "part": 2,
+      "line": 3068,
+      "excluded": false,
+      "role": "floor",
+      "percent": 50,
+      "phrase": "50 відсотків прожиткового мінімуму",
+      "unit": "percentOfSubsistenceMinimum"
+    },
+    {
+      "article": "184",
+      "key": [
+        184
+      ],
+      "code": 1840000,
+      "headingOrdinal": 1,
+      "part": 3,
+      "line": 3122,
+      "excluded": false,
+      "role": "fixedOrder",
+      "percent": 50,
+      "phrase": "50 відсотків прожиткового мінімуму",
+      "unit": "percentOfSubsistenceMinimum"
+    },
+    {
+      "article": "272",
+      "key": [
+        272
+      ],
+      "code": 2720000,
+      "headingOrdinal": 1,
+      "part": 2,
+      "line": 4726,
+      "excluded": false,
+      "role": "relativesFloor",
+      "percent": 50,
+      "phrase": "50 відсотків прожиткового мінімуму",
+      "unit": "percentOfSubsistenceMinimum"
+    }
+  ],
   "counts": {
     "order": 3,
     "withholding": 1,
