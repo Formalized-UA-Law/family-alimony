@@ -1,0 +1,6 @@
+name = "familyAlimony"
+version = "0.1.0"
+defaultTargets = ["FamilyAlimony"]
+
+[[lean_lib]]
+name = "FamilyAlimony"

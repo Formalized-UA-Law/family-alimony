@@ -1,0 +1,106 @@
+{
+  "corpusCommit": "736055ecb1cecf8a1a739a04ae59545ebcbd44fd",
+  "skeletonCommit": "f9231461bf508e58112e390b3284aa854b1135b7",
+  "nreg": "2947-14",
+  "editionDate": "2026-08-05",
+  "sourceSha256": "bc3d26866b252f85fd0aebf5eb7b9db76cf62f5363180fa379bc8ad4a9c4892f",
+  "textSha256": "40b88831f77e6d7ea65a60a4ecfe4dff30114b66b128d2444a1817ce1ee90588",
+  "articleCount": 286,
+  "shares": [
+    {
+      "article": "183",
+      "key": [
+        183
+      ],
+      "code": 1830000,
+      "headingOrdinal": 1,
+      "part": 5,
+      "index": 1,
+      "line": 3104,
+      "role": "order",
+      "children": 1,
+      "atLeast": false,
+      "excluded": false,
+      "num": 1,
+      "den": 4,
+      "phrase": "розмірі на одну дитину однієї чверті"
+    },
+    {
+      "article": "183",
+      "key": [
+        183
+      ],
+      "code": 1830000,
+      "headingOrdinal": 1,
+      "part": 5,
+      "index": 2,
+      "line": 3104,
+      "role": "order",
+      "children": 2,
+      "atLeast": false,
+      "excluded": false,
+      "num": 1,
+      "den": 3,
+      "phrase": "чверті на двох дітей однієї третини"
+    },
+    {
+      "article": "183",
+      "key": [
+        183
+      ],
+      "code": 1830000,
+      "headingOrdinal": 1,
+      "part": 5,
+      "index": 3,
+      "line": 3104,
+      "role": "order",
+      "children": 3,
+      "atLeast": true,
+      "excluded": false,
+      "num": 1,
+      "den": 2,
+      "phrase": "третини на трьох і більше дітей половини заробітку"
+    },
+    {
+      "article": "187",
+      "key": [
+        187
+      ],
+      "code": 1870000,
+      "headingOrdinal": 1,
+      "part": 3,
+      "index": 1,
+      "line": 3167,
+      "role": "withholding",
+      "children": null,
+      "atLeast": false,
+      "excluded": false,
+      "num": 1,
+      "den": 2,
+      "phrase": "документів перевищує половину заробітної плати"
+    }
+  ],
+  "subsistenceCaps": [
+    {
+      "article": "183",
+      "key": [
+        183
+      ],
+      "code": 1830000,
+      "headingOrdinal": 1,
+      "part": 5,
+      "line": 3104,
+      "role": "subsistenceCap",
+      "count": 10,
+      "unit": "subsistenceMinimum",
+      "perChild": true,
+      "excluded": false,
+      "phrase": "не більше десяти прожиткових мінімумів"
+    }
+  ],
+  "counts": {
+    "order": 3,
+    "withholding": 1,
+    "subsistenceCap": 1
+  }
+}
