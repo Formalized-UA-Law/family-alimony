@@ -93,4 +93,46 @@ theorem cap_below_order_from_three (n E M : Nat) (h : 3 ≤ n) :
   show 10 * (n * M) * 2 < 1 * E ↔ _
   omega
 
+/-- Line 3329: the penalty per day of delay, in percent of the unpaid sum. -/
+def dailyPenaltyPercent : Nat := 1
+
+/-- Line 3329: the penalty is at most so many percent of the debt. -/
+def penaltyCapPercent : Nat := 100
+
+/-- Line 3347: interest per year on overdue extra costs, in percent. -/
+def annualInterestPercent : Nat := 3
+
+/-- For every debt and every number of days the penalty is not above the debt. -/
+theorem penalty_is_at_most_the_debt (D d : Nat) :
+    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d ≤ 100 * D := by
+  show min (1 * (D * d)) (100 * D) ≤ 100 * D
+  omega
+
+/-- For every positive debt the cap is reached exactly from day 100. -/
+theorem penalty_reaches_the_cap (D d : Nat) (hD : 0 < D) :
+    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d =
+      penaltyCapPercent * D ↔ 100 ≤ d := by
+  show min (1 * (D * d)) (100 * D) = 100 * D ↔ 100 ≤ d
+  constructor
+  · intro h
+    have h2 : D * 100 ≤ D * d := by omega
+    exact Nat.le_of_mul_le_mul_left h2 hD
+  · intro h
+    have := Nat.mul_le_mul_left D h
+    omega
+
+/-- For every debt the penalty never falls as days pass. -/
+theorem penalty_does_not_fall (D d : Nat) :
+    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d ≤
+      penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D (d + 1) := by
+  show min (1 * (D * d)) (100 * D) ≤ min (1 * (D * (d + 1))) (100 * D)
+  have : D * d ≤ D * (d + 1) := Nat.mul_le_mul_left D (Nat.le_succ d)
+  omega
+
+/-- For every sum: the penalty for 3 days equals a full year of the interest. -/
+theorem penalty_days_equal_a_year_of_interest (D : Nat) :
+    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D 3 = annualInterestPercent * D := by
+  show min (1 * (D * 3)) (100 * D) = 3 * D
+  omega
+
 end FamilyAlimony.Generated

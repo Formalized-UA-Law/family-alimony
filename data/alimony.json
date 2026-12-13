@@ -160,6 +160,53 @@
       "unit": "percentOfSubsistenceMinimum"
     }
   ],
+  "penalties": [
+    {
+      "article": "196",
+      "key": [
+        196
+      ],
+      "code": 1960000,
+      "headingOrdinal": 1,
+      "part": 1,
+      "line": 3329,
+      "excluded": false,
+      "role": "dailyPenalty",
+      "count": 1,
+      "unit": "percentPerDay",
+      "phrase": "одного відсотка суми несплачених аліментів за кожен день прострочення"
+    },
+    {
+      "article": "196",
+      "key": [
+        196
+      ],
+      "code": 1960000,
+      "headingOrdinal": 1,
+      "part": 1,
+      "line": 3329,
+      "excluded": false,
+      "role": "penaltyCap",
+      "count": 100,
+      "unit": "percentOfDebt",
+      "phrase": "не більше 100 відсотків заборгованості"
+    },
+    {
+      "article": "196",
+      "key": [
+        196
+      ],
+      "code": 1960000,
+      "headingOrdinal": 1,
+      "part": 4,
+      "line": 3347,
+      "excluded": false,
+      "role": "annualInterest",
+      "count": 3,
+      "unit": "percentPerYear",
+      "phrase": "три проценти річних із простроченої суми"
+    }
+  ],
   "counts": {
     "order": 3,
     "withholding": 1,

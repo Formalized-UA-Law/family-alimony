@@ -193,6 +193,26 @@ def percent_of_minimum(soft: str) -> dict | None:
     return {"role": roles[0], "percent": 50, "phrase": PERCENT_PHRASE}
 
 
+# Article 196: the penalty on overdue alimony and the interest on overdue extra costs.
+PENALTY_PHRASES = {
+    "одного відсотка суми несплачених аліментів за кожен день прострочення": ("dailyPenalty", 1, "percentPerDay"),
+    "не більше 100 відсотків заборгованості": ("penaltyCap", 100, "percentOfDebt"),
+    "три проценти річних із простроченої суми": ("annualInterest", 3, "percentPerYear"),
+}
+PENALTY_MARKERS = ("за кожен день прострочення", "відсотків заборгованості", "проценти річних")
+
+
+def penalties_in(soft: str) -> list[dict]:
+    found = [
+        {"role": role, "count": count, "unit": unit, "phrase": phrase}
+        for phrase, (role, count, unit) in PENALTY_PHRASES.items()
+        if soft.count(phrase) == 1
+    ]
+    if sum(soft.count(marker) for marker in PENALTY_MARKERS) != len(found):
+        raise ParseError("penalty wording is not the known phrase")
+    return found
+
+
 def shares_in(tokens: list[str]) -> tuple[list[dict], dict | None]:
     found = []
     for index, token in enumerate(tokens):
@@ -236,6 +256,7 @@ def walk(lines: list[str]) -> dict:
     shares: list[dict] = []
     caps: list[dict] = []
     percents: list[dict] = []
+    penalties: list[dict] = []
     article: dict | None = None
     seen: dict[tuple[int, ...], int] = defaultdict(int)
     headings = 0
@@ -286,6 +307,15 @@ def walk(lines: list[str]) -> dict:
             percent = percent_of_minimum(soft)
         except ParseError as exc:
             raise ParseError(f"line {line_no} article {article['article']}: {exc}") from exc
+        try:
+            line_penalties = penalties_in(soft)
+        except ParseError as exc:
+            raise ParseError(f"line {line_no} article {article['article']}: {exc}") from exc
+        for item in line_penalties:
+            record = base_record(article, line_no, 0)
+            del record["pos"]
+            record.update(item)
+            penalties.append(record)
         if percent is not None:
             record = base_record(article, line_no, 0)
             del record["pos"]
@@ -301,7 +331,13 @@ def walk(lines: list[str]) -> dict:
         group.sort(key=lambda item: (item["line"], item["pos"]))
         for index, record in enumerate(group, 1):
             record["index"] = index
-    return {"shares": shares, "caps": caps, "percents": percents, "headings": headings}
+    return {
+        "shares": shares,
+        "caps": caps,
+        "percents": percents,
+        "penalties": penalties,
+        "headings": headings,
+    }
 
 
 def git_head(path: Path) -> str:
@@ -430,6 +466,71 @@ EXPECTED_PERCENTS = [
     ("184", 3, 3122, "fixedOrder", 50),
     ("272", 2, 4726, "relativesFloor", 50),
 ]
+
+
+EXPECTED_PENALTIES = [
+    ("196", 1, 3329, "dailyPenalty", 1),
+    ("196", 1, 3329, "penaltyCap", 100),
+    ("196", 4, 3347, "annualInterest", 3),
+]
+
+
+def check_penalties(penalties: list[dict]) -> None:
+    found = [(r["article"], r["part"], r["line"], r["role"], r["count"]) for r in penalties]
+    if found != EXPECTED_PENALTIES:
+        raise ParseError(f"penalties {found}")
+
+
+def emit_penalty(data: dict) -> list[str]:
+    role = {record["role"]: record for record in data["penalties"]}
+    daily, cap, annual = role["dailyPenalty"], role["penaltyCap"], role["annualInterest"]
+    r, c, i = daily["count"], cap["count"], annual["count"]
+    full = whole(c, r)
+    year = whole(i, r)
+    return [
+        f"/-- Line {daily['line']}: the penalty per day of delay, in percent of the unpaid sum. -/",
+        f"def dailyPenaltyPercent : Nat := {r}",
+        "",
+        f"/-- Line {cap['line']}: the penalty is at most so many percent of the debt. -/",
+        f"def penaltyCapPercent : Nat := {c}",
+        "",
+        f"/-- Line {annual['line']}: interest per year on overdue extra costs, in percent. -/",
+        f"def annualInterestPercent : Nat := {i}",
+        "",
+        "/-- For every debt and every number of days the penalty is not above the debt. -/",
+        "theorem penalty_is_at_most_the_debt (D d : Nat) :",
+        "    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d ≤ 100 * D := by",
+        f"  show min ({r} * (D * d)) ({c} * D) ≤ 100 * D",
+        "  omega",
+        "",
+        f"/-- For every positive debt the cap is reached exactly from day {full}. -/",
+        "theorem penalty_reaches_the_cap (D d : Nat) (hD : 0 < D) :",
+        "    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d =",
+        f"      penaltyCapPercent * D ↔ {full} ≤ d := by",
+        f"  show min ({r} * (D * d)) ({c} * D) = {c} * D ↔ {full} ≤ d",
+        "  constructor",
+        "  · intro h",
+        f"    have h2 : D * {full} ≤ D * d := by omega",
+        "    exact Nat.le_of_mul_le_mul_left h2 hD",
+        "  · intro h",
+        "    have := Nat.mul_le_mul_left D h",
+        "    omega",
+        "",
+        "/-- For every debt the penalty never falls as days pass. -/",
+        "theorem penalty_does_not_fall (D d : Nat) :",
+        "    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D d ≤",
+        "      penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D (d + 1) := by",
+        f"  show min ({r} * (D * d)) ({c} * D) ≤ min ({r} * (D * (d + 1))) ({c} * D)",
+        "  have : D * d ≤ D * (d + 1) := Nat.mul_le_mul_left D (Nat.le_succ d)",
+        "  omega",
+        "",
+        f"/-- For every sum: the penalty for {year} days equals a full year of the interest. -/",
+        "theorem penalty_days_equal_a_year_of_interest (D : Nat) :",
+        f"    penaltyTimes100 dailyPenaltyPercent penaltyCapPercent D {year} = annualInterestPercent * D := by",
+        f"  show min ({r} * (D * {year})) ({c} * D) = {i} * D",
+        "  omega",
+        "",
+    ]
 
 
 def check_percents(percents: list[dict]) -> None:
@@ -633,6 +734,7 @@ def emit_lean(data: dict) -> str:
         f"theorem withholding_count : withholdingShares.length = {counts['withholding']} := rfl",
         "",
         *emit_amounts(data),
+        *emit_penalty(data),
         "end FamilyAlimony.Generated",
         "",
     ]
@@ -658,7 +760,9 @@ def build(corpus: Path, skeleton: Path) -> dict:
     caps = [export_cap(record) for record in parsed["caps"]]
     percents = parsed["percents"]
     check_percents(percents)
-    check_against_skeleton(shares + caps + percents, skeleton_groups(skeleton))
+    penalties = parsed["penalties"]
+    check_penalties(penalties)
+    check_against_skeleton(shares + caps + percents + penalties, skeleton_groups(skeleton))
     for record in caps:
         record["num"] = record["count"]
         record["den"] = 1
@@ -673,6 +777,7 @@ def build(corpus: Path, skeleton: Path) -> dict:
         "shares": shares,
         "subsistenceCaps": caps,
         "subsistencePercents": percents,
+        "penalties": penalties,
     }
     data["counts"] = counts_of(shares, caps)
     check_corpus(data)
@@ -708,6 +813,8 @@ def main() -> None:
             f"L{record['line']} art {record['article']} p{record['part']} "
             f"cap {record['count']} {record['phrase']}"
         )
+    for record in data["penalties"]:
+        print(f"L{record['line']} art {record['article']} p{record['part']} {record['role']} {record['count']} {record['unit']}")
     for record in data["subsistencePercents"]:
         print(f"L{record['line']} art {record['article']} p{record['part']} {record['role']} {record['percent']}%")
 

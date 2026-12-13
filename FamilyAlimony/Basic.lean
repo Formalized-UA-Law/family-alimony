@@ -201,6 +201,16 @@ theorem remainder_is_at_most_order (n : Nat) (h : 2 ≤ n) :
     show 1 * (k + 5 - 1) * 2 ≤ 1 * (2 * (k + 5))
     omega
 
+/-
+Article 196. `D` is one overdue sum and `d` the days it has been overdue. The
+penalty is `r` percent a day and at most `c` percent of the debt; the value is
+kept times 100. A debt that grows by a new payment each month is several such
+sums, each with its own days; that sum is not modelled here.
+-/
+
+/-- The penalty on debt `D` after `d` days, times 100. -/
+def penaltyTimes100 (r c D d : Nat) : Nat := min (r * (D * d)) (c * D)
+
 theorem Frac.le_refl (a : Frac) : Frac.le a a = true := by
   unfold Frac.le
   exact decide_eq_true (Nat.le_refl (a.num * a.den))
